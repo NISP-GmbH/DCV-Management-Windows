@@ -33,8 +33,10 @@ Click a thumbnail to open it full size.
 * Optionally disable session sharing (owner only) or limit how many clients may join a session
 * A loopback-only web admin console to edit configuration, view/manage sessions, and control the service
 
-The service exposes an HTTP API (default `:5000`) and a browser admin UI at
-`http://127.0.0.1:5000/admin`.
+The service exposes an HTTP API and a browser admin UI at
+`http://127.0.0.1:5000/admin`. By default it listens on `127.0.0.1:5000` only,
+and every request, API or admin, must come from a local process running as a
+Windows administrator (see **Access control**).
 
 ## Requirements
 
@@ -85,24 +87,41 @@ one does not exist. Upgrades never overwrite your edited `settings.ini`.
 ## Admin console
 
 Browse to `http://127.0.0.1:5000/admin` **on the server itself**. Access is
-restricted two ways:
+restricted as described in **Access control** below.
 
-* **Loopback only** — requests from any other host get HTTP 403 (the API on the
-  same port stays reachable network-wide; only the `/admin*` routes are locked
-  down).
+### Access control
+
+The same rules apply to the admin console **and** to every HTTP API endpoint:
+
+* **Bind address** — the listener binds to the **Bind address** setting
+  (`BindAddress`, default `127.0.0.1`), so other hosts cannot even connect.
+  Accepted values are `127.0.0.1` / `::1` (this machine only) and `0.0.0.0` /
+  `::` (all interfaces).
+* **Loopback only** — requests that do not come from `127.0.0.1` / `::1` get
+  HTTP 403, whatever the bind address is. Setting it to `0.0.0.0` lets remote
+  hosts open a connection, but they are still refused, because their Windows
+  identity cannot be verified.
 * **Administrators only** — the service identifies the local process that opened
   the connection, resolves its Windows account, and requires membership in the
   machine's **Administrators** group. A standard user with a session on the box
   (e.g. a non-admin DCV console user) gets 403. No password or prompt: an admin
-  just opens the page. (Works for non-elevated admin browsers too.)
+  just opens the page or runs `curl`. (Works for non-elevated admin processes
+  too; services and scheduled tasks running as `LocalSystem` count as
+  administrators.)
+
+> **Upgrading from 1.3.x or earlier:** the API used to listen on all interfaces
+> and answer anyone. From 1.4.0 it listens on `127.0.0.1` only (an existing
+> `settings.ini` without `BindAddress` gets the default) and answers only local
+> administrators. Scripts that called the API from another machine, or locally
+> as a standard user, now get 403 and must run locally as an administrator.
 
 Tabs:
 
 * **Settings** — edit every `settings.ini` value with validation. Changes are
   written and applied live (the service **hot-reloads** its configuration; it is
-  not restarted); only changing the **Port** needs a service restart, since the
-  listener is bound at startup. The settings are grouped into three cards:
-  * **General** — DCV paths, port, base URL. Next to **DCV server log path** the
+  not restarted); only changing the **Port** or **Bind address** needs a service
+  restart, since the listener is bound at startup. The settings are grouped into three cards:
+  * **General** — DCV paths, port, bind address, base URL. Next to **DCV server log path** the
     **Open** and **Open dir** buttons open the log file / its folder on the
     server's desktop.
   * **Session** — idle timeout, session type, session sharing, IDD unplug.
